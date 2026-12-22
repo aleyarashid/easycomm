@@ -1,0 +1,380 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Models\Color;
+use App\Models\Coupon;
+use App\Models\Faq;
+use App\Models\Inventory;
+use App\Models\ItemLedger;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\Size;
+use App\Models\Subcategory;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+
+class AdminController extends Controller
+{
+    public function dashboard()
+    {
+        return Inertia::render('Admin/Dashboard', [
+            'stats' => [
+                'products' => Product::count(),
+                'orders' => Order::count(),
+                'customers' => User::where('is_admin', false)->count(),
+                'revenue' => (int) Order::sum('total'),
+            ],
+            'recentOrders' => Order::with('billing')->latest()->take(5)->get(),
+            'ledgers' => ItemLedger::with(['product:id,product_name', 'color:id,color_name', 'size:id,size_name'])
+                ->latest()->take(25)->get(),
+        ]);
+    }
+
+    // --- Categories ---
+    public function categories()
+    {
+        return Inertia::render('Admin/Categories', [
+            'categories' => Category::orderBy('category_name')->get(),
+            'trashed' => Category::onlyTrashed()->get(),
+        ]);
+    }
+
+    public function storeCategory(Request $request)
+    {
+        $data = $request->validate([
+            'category_name' => ['required', 'string', 'max:100'],
+            'category_image' => ['nullable', 'image', 'max:4096'],
+        ]);
+        $path = $request->hasFile('category_image')
+            ? $request->file('category_image')->store('categories', 'public')
+            : null;
+
+        Category::create(['category_name' => $data['category_name'], 'category_image' => $path]);
+
+        return back()->with('success', 'Category added.');
+    }
+
+    public function updateCategory(Request $request, Category $category)
+    {
+        $data = $request->validate([
+            'category_name' => ['required', 'string', 'max:100'],
+            'category_image' => ['nullable', 'image', 'max:4096'],
+        ]);
+
+        $path = $category->category_image;
+        if ($request->hasFile('category_image')) {
+            if ($category->category_image) {
+                Storage::disk('public')->delete($category->category_image);
+            }
+            $path = $request->file('category_image')->store('categories', 'public');
+        }
+
+        $category->update([
+            'category_name' => $data['category_name'],
+            'category_image' => $path,
+        ]);
+
+        return back()->with('success', 'Category updated.');
+    }
+
+    public function trashCategory(Category $category)
+    {
+        $category->delete();
+
+        return back()->with('info', 'Category moved to trash.');
+    }
+
+    public function restoreCategory(int $id)
+    {
+        Category::onlyTrashed()->findOrFail($id)->restore();
+
+        return back()->with('success', 'Category restored.');
+    }
+
+    public function forceDeleteCategory(int $id)
+    {
+        $cat = Category::onlyTrashed()->findOrFail($id);
+        if ($cat->category_image) {
+            Storage::disk('public')->delete($cat->category_image);
+        }
+        $cat->forceDelete();
+
+        return back()->with('info', 'Category permanently deleted.');
+    }
+
+    // --- Subcategories ---
+    public function subcategories()
+    {
+        return Inertia::render('Admin/Subcategories', [
+            'categories' => Category::orderBy('category_name')->get(),
+            'subcategories' => Subcategory::with('category')->latest()->get(),
+        ]);
+    }
+
+    public function storeSubcategory(Request $request)
+    {
+        $data = $request->validate([
+            'category_id' => ['required', 'exists:categories,id'],
+            'subcategory_name' => ['required', 'string', 'max:100'],
+        ]);
+        Subcategory::create($data);
+
+        return back()->with('success', 'Subcategory added.');
+    }
+
+    public function deleteSubcategory(Subcategory $subcategory)
+    {
+        $subcategory->delete();
+
+        return back()->with('info', 'Subcategory deleted.');
+    }
+
+    // --- Products ---
+    public function products()
+    {
+        $products = Product::with(['category', 'subcategory'])
+            ->withSum('inventories as stock', 'quantity')
+            ->latest()
+            ->get();
+
+        return Inertia::render('Admin/Products', [
+            'products' => $products,
+            'categories' => Category::orderBy('category_name')->get(),
+            'subcategories' => Subcategory::all(),
+        ]);
+    }
+
+    public function storeProduct(Request $request)
+    {
+        $data = $request->validate([
+            'product_name' => ['required', 'string', 'max:160'],
+            'category_id' => ['required', 'exists:categories,id'],
+            'subcategory_id' => ['nullable', 'exists:subcategories,id'],
+            'price' => ['required', 'integer', 'min:0'],
+            'discount' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'brand' => ['nullable', 'string', 'max:80'],
+            'short_desp' => ['required', 'string', 'max:255'],
+            'long_desp' => ['nullable', 'string'],
+            'additional_info' => ['nullable', 'string'],
+            'preview' => ['nullable', 'image', 'max:4096'],
+        ]);
+
+        $cat = Category::findOrFail($data['category_id']);
+        $discount = (int) ($data['discount'] ?? 0);
+        $preview = $request->hasFile('preview')
+            ? $request->file('preview')->store('products', 'public')
+            : null;
+
+        Product::create([
+            ...$data,
+            'discount' => $discount,
+            'after_discount' => (int) round($data['price'] - ($data['price'] * $discount / 100)),
+            'preview' => $preview,
+            'slug' => Str::slug($data['product_name']).'-'.random_int(10000, 99999),
+            'sku' => strtoupper(Str::substr($cat->category_name, 0, 3)).'-'.random_int(100000, 999999),
+        ]);
+
+        return back()->with('success', 'Product created.');
+    }
+
+    public function deleteProduct(Product $product)
+    {
+        if ($product->preview) {
+            Storage::disk('public')->delete($product->preview);
+        }
+        $product->delete();
+
+        return back()->with('info', 'Product deleted.');
+    }
+
+    // --- Variations & Inventory ---
+    public function variations()
+    {
+        return Inertia::render('Admin/Variations', [
+            'colors' => Color::all(),
+            'sizes' => Size::all(),
+        ]);
+    }
+
+    public function storeColor(Request $request)
+    {
+        $data = $request->validate([
+            'color_name' => ['required', 'string', 'max:60'],
+            'color_code' => ['required', 'regex:/^#[0-9a-fA-F]{3,8}$/'],
+        ]);
+        Color::create($data);
+
+        return back()->with('success', 'Color added.');
+    }
+
+    public function deleteColor(Color $color)
+    {
+        $color->delete();
+
+        return back();
+    }
+
+    public function storeSize(Request $request)
+    {
+        $data = $request->validate(['size_name' => ['required', 'string', 'max:40']]);
+        Size::create($data);
+
+        return back()->with('success', 'Size added.');
+    }
+
+    public function deleteSize(Size $size)
+    {
+        $size->delete();
+
+        return back();
+    }
+
+    public function inventory(Product $product)
+    {
+        return Inertia::render('Admin/Inventory', [
+            'product' => $product,
+            'inventories' => Inventory::with(['color', 'size'])->where('product_id', $product->id)->get(),
+            'colors' => Color::all(),
+            'sizes' => Size::all(),
+        ]);
+    }
+
+    public function storeInventory(Request $request, Product $product)
+    {
+        $data = $request->validate([
+            'color_id' => ['required', 'exists:colors,id'],
+            'size_id' => ['required', 'exists:sizes,id'],
+            'quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $inv = Inventory::firstOrCreate(
+            ['product_id' => $product->id, 'color_id' => $data['color_id'], 'size_id' => $data['size_id']],
+            ['quantity' => 0]
+        );
+        $inv->increment('quantity', $data['quantity']);
+
+        ItemLedger::create([
+            'product_id' => $product->id,
+            'color_id' => $data['color_id'],
+            'size_id' => $data['size_id'],
+            'quantity_stockin' => $data['quantity'],
+            'quantity_stockout' => 0,
+        ]);
+
+        return back()->with('success', 'Stock updated and logged.');
+    }
+
+    // --- Coupons ---
+    public function coupons()
+    {
+        return Inertia::render('Admin/Coupons', [
+            'coupons' => Coupon::latest()->get(),
+            'today' => now()->toDateString(),
+        ]);
+    }
+
+    public function storeCoupon(Request $request)
+    {
+        $data = $request->validate([
+            'coupon_code' => ['required', 'string', 'max:40', 'unique:coupons,coupon_code'],
+            'type' => ['required', 'in:1,2'],
+            'discount' => ['required', 'integer', 'min:1'],
+            'validity' => ['required', 'date'],
+        ]);
+        $data['coupon_code'] = strtoupper($data['coupon_code']);
+        Coupon::create($data);
+
+        return back()->with('success', 'Coupon created.');
+    }
+
+    public function deleteCoupon(Coupon $coupon)
+    {
+        $coupon->delete();
+
+        return back();
+    }
+
+    // --- Orders ---
+    public function orders()
+    {
+        return Inertia::render('Admin/Orders', [
+            'orders' => Order::with('billing')->latest()->get(),
+        ]);
+    }
+
+    public function updateOrderStatus(Request $request, Order $order)
+    {
+        $data = $request->validate(['order_status' => ['required', 'integer', 'min:1', 'max:6']]);
+        $order->update($data);
+
+        return back()->with('success', "Order {$order->order_code} updated.");
+    }
+
+    // --- FAQs ---
+    public function faqs()
+    {
+        return Inertia::render('Admin/Faqs', ['faqs' => Faq::latest()->get()]);
+    }
+
+    public function storeFaq(Request $request)
+    {
+        $data = $request->validate([
+            'question' => ['required', 'string', 'max:255'],
+            'answer' => ['required', 'string'],
+        ]);
+        Faq::create($data);
+
+        return back()->with('success', 'FAQ added.');
+    }
+
+    public function deleteFaq(Faq $faq)
+    {
+        $faq->delete();
+
+        return back();
+    }
+
+    // --- Users ---
+    public function users()
+    {
+        return Inertia::render('Admin/Users', [
+            'users' => User::select('id', 'name', 'email', 'role', 'is_admin', 'created_at')->latest()->get(),
+        ]);
+    }
+
+    public function storeUser(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:6'],
+            'role' => ['required', 'in:admin,editor,customer'],
+        ]);
+        User::create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'password' => Hash::make($data['password']),
+            'role' => $data['role'],
+            'is_admin' => in_array($data['role'], ['admin', 'editor'], true),
+        ]);
+
+        return back()->with('success', 'User created.');
+    }
+
+    public function deleteUser(Request $request, User $user)
+    {
+        if ($user->id === $request->user()->id) {
+            return back()->with('error', 'You cannot delete your own account.');
+        }
+        $user->delete();
+
+        return back()->with('info', 'User deleted.');
+    }
+}
