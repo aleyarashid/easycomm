@@ -51,12 +51,17 @@ class AdminController extends Controller
         $data = $request->validate([
             'category_name' => ['required', 'string', 'max:100'],
             'category_image' => ['nullable', 'image', 'max:4096'],
+            'remarks' => ['nullable', 'string', 'max:500'],
         ]);
         $path = $request->hasFile('category_image')
             ? $request->file('category_image')->store('categories', 'public')
             : null;
 
-        Category::create(['category_name' => $data['category_name'], 'category_image' => $path]);
+        Category::create([
+            'category_name' => $data['category_name'],
+            'category_image' => $path,
+            'remarks' => $data['remarks'] ?? null,
+        ]);
 
         return back()->with('success', 'Category added.');
     }
@@ -66,6 +71,7 @@ class AdminController extends Controller
         $data = $request->validate([
             'category_name' => ['required', 'string', 'max:100'],
             'category_image' => ['nullable', 'image', 'max:4096'],
+            'remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
         $path = $category->category_image;
@@ -79,6 +85,7 @@ class AdminController extends Controller
         $category->update([
             'category_name' => $data['category_name'],
             'category_image' => $path,
+            'remarks' => $data['remarks'] ?? null,
         ]);
 
         return back()->with('success', 'Category updated.');
@@ -96,6 +103,14 @@ class AdminController extends Controller
         Category::onlyTrashed()->findOrFail($id)->restore();
 
         return back()->with('success', 'Category restored.');
+    }
+
+    public function restoreAllCategories()
+    {
+        $count = Category::onlyTrashed()->count();
+        Category::onlyTrashed()->restore();
+
+        return back()->with('success', $count ? "{$count} categories restored." : 'Trash is already empty.');
     }
 
     public function forceDeleteCategory(int $id)

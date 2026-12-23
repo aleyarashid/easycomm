@@ -48,6 +48,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/categories', [AdminController::class, 'storeCategory']);
     Route::put('/categories/{category}', [AdminController::class, 'updateCategory']);
     Route::delete('/categories/{category}', [AdminController::class, 'trashCategory']);
+    Route::post('/categories/restore-all', [AdminController::class, 'restoreAllCategories']);
     Route::post('/categories/{id}/restore', [AdminController::class, 'restoreCategory']);
     Route::delete('/categories/{id}/force', [AdminController::class, 'forceDeleteCategory']);
 

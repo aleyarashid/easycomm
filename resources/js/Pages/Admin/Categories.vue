@@ -9,46 +9,64 @@ const props = defineProps({
 });
 
 // Form (Add / Edit)
-const form = useForm({ category_name: "", category_image: null });
+const form = useForm({ category_name: "", category_image: null, remarks: "" });
 const editingCategory = ref(null);
 const previewCategory = ref(null);
 const fileInput = ref(null);
 const previewUrl = ref(null);
 
-// Pagination state
+// Live search & Pagination state
+const searchQuery = ref("");
 const perPageOptions = [5, 10, 25, 50, "all"];
 const perPage = ref(5);
 const currentPage = ref(1);
 
+const filteredCategories = computed(() => {
+    const q = searchQuery.value.trim().toLowerCase();
+    if (!q) return props.categories;
+    return props.categories.filter((c) => {
+        const name = String(c.category_name || "").toLowerCase();
+        const remarks = String(c.remarks || "").toLowerCase();
+        const id = String(c.id || "");
+        return name.includes(q) || remarks.includes(q) || id.includes(q);
+    });
+});
+
 const effectivePerPage = computed(() =>
     perPage.value === "all"
-        ? Math.max(1, props.categories.length)
+        ? Math.max(1, filteredCategories.value.length)
         : Number(perPage.value),
 );
 
 const totalPages = computed(() =>
-    Math.max(1, Math.ceil(props.categories.length / effectivePerPage.value)),
+    Math.max(
+        1,
+        Math.ceil(filteredCategories.value.length / effectivePerPage.value),
+    ),
 );
 
 const paginatedCategories = computed(() => {
-    if (perPage.value === "all") return props.categories;
+    if (perPage.value === "all") return filteredCategories.value;
     const start = (currentPage.value - 1) * effectivePerPage.value;
-    return props.categories.slice(start, start + effectivePerPage.value);
+    return filteredCategories.value.slice(
+        start,
+        start + effectivePerPage.value,
+    );
 });
 
 const showingFrom = computed(() => {
-    if (!props.categories.length) return 0;
+    if (!filteredCategories.value.length) return 0;
     return perPage.value === "all"
         ? 1
         : (currentPage.value - 1) * effectivePerPage.value + 1;
 });
 
 const showingTo = computed(() => {
-    if (!props.categories.length) return 0;
+    if (!filteredCategories.value.length) return 0;
     return perPage.value === "all"
-        ? props.categories.length
+        ? filteredCategories.value.length
         : Math.min(
-              props.categories.length,
+              filteredCategories.value.length,
               currentPage.value * effectivePerPage.value,
           );
 });
@@ -57,11 +75,20 @@ const pageNumbers = computed(() =>
     Array.from({ length: totalPages.value }, (_, i) => i + 1),
 );
 
-watch([perPage, () => props.categories.length], () => {
+watch(searchQuery, () => {
+    currentPage.value = 1;
+});
+
+watch([perPage, () => filteredCategories.value.length], () => {
     if (currentPage.value > totalPages.value) {
         currentPage.value = totalPages.value;
     }
 });
+
+const clearSearch = () => {
+    searchQuery.value = "";
+    currentPage.value = 1;
+};
 
 const changePerPage = (value) => {
     perPage.value = value === "all" ? "all" : Number(value);
@@ -119,6 +146,7 @@ const openEdit = (category) => {
     editingCategory.value = category;
     form.clearErrors();
     form.category_name = category.category_name;
+    form.remarks = category.remarks || "";
     form.category_image = null;
     if (fileInput.value) fileInput.value.value = "";
     revokePreview();
@@ -163,6 +191,8 @@ const restore = (id) =>
         {},
         { preserveScroll: true },
     );
+const restoreAll = () =>
+    router.post("/admin/categories/restore-all", {}, { preserveScroll: true });
 const forceDelete = (id) =>
     router.delete(`/admin/categories/${id}/force`, { preserveScroll: true });
 
@@ -222,7 +252,7 @@ onBeforeUnmount(revokePreview);
                     </label>
                     <label
                         for="category_image"
-                        class="flex flex-col items-center justify-center w-25 h-25 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer bg-slate-50 hover:bg-slate-100 transition overflow-hidden"
+                        class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer bg-slate-50 hover:bg-slate-100 transition overflow-hidden"
                     >
                         <img
                             v-if="previewUrl"
@@ -270,6 +300,30 @@ onBeforeUnmount(revokePreview);
                     </p>
                 </div>
 
+                <div>
+                    <label
+                        for="remarks"
+                        class="block text-xs font-medium text-slate-600 mb-1"
+                        >Remarks (optional)</label
+                    >
+                    <textarea
+                        id="remarks"
+                        v-model="form.remarks"
+                        rows="3"
+                        maxlength="500"
+                        placeholder="Add notes or remarks about this category..."
+                        class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
+                    />
+                    <div
+                        class="flex justify-between text-[11px] text-slate-400 mt-1"
+                    >
+                        <span class="text-red-600">{{
+                            form.errors.remarks || ""
+                        }}</span>
+                        <span>{{ (form.remarks || "").length }}/500</span>
+                    </div>
+                </div>
+
                 <button
                     type="submit"
                     :disabled="form.processing"
@@ -290,30 +344,70 @@ onBeforeUnmount(revokePreview);
                     class="bg-white rounded-xl border border-slate-200 overflow-hidden"
                 >
                     <div
-                        class="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2"
+                        class="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3"
                     >
-                        <span class="font-semibold text-sm"
-                            >Active Categories ({{ categories.length }})</span
-                        >
+                        <span class="font-semibold text-sm">
+                            Active Categories ({{ filteredCategories.length
+                            }}<span v-if="searchQuery.trim()">
+                                of {{ categories.length }}</span
+                            >)
+                        </span>
+
                         <div
-                            class="flex items-center gap-2 text-xs text-slate-600"
+                            class="flex flex-wrap items-center gap-2 text-xs text-slate-600"
                         >
-                            <label for="per_page">Show</label>
-                            <select
-                                id="per_page"
-                                :value="perPage"
-                                @change="changePerPage($event.target.value)"
-                                class="border border-slate-300 rounded-md px-2 py-1 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            >
-                                <option
-                                    v-for="opt in perPageOptions"
-                                    :key="opt"
-                                    :value="opt"
+                            <!-- Live Search / Search-as-you-type -->
+                            <div class="relative">
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    stroke-width="2"
                                 >
-                                    {{ opt === "all" ? "All" : opt }}
-                                </option>
-                            </select>
-                            <span>entries</span>
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        d="M21 21l-4.35-4.35"
+                                    />
+                                </svg>
+                                <input
+                                    v-model="searchQuery"
+                                    type="search"
+                                    placeholder="Search name, remarks, ID..."
+                                    aria-label="Search active categories"
+                                    class="pl-8 pr-7 py-1.5 w-52 sm:w-60 border border-slate-300 rounded-md bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                                <button
+                                    v-if="searchQuery"
+                                    type="button"
+                                    @click="clearSearch"
+                                    aria-label="Clear search"
+                                    class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-sm leading-none"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <label for="per_page">Show</label>
+                                <select
+                                    id="per_page"
+                                    :value="perPage"
+                                    @change="changePerPage($event.target.value)"
+                                    class="border border-slate-300 rounded-md px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                >
+                                    <option
+                                        v-for="opt in perPageOptions"
+                                        :key="opt"
+                                        :value="opt"
+                                    >
+                                        {{ opt === "all" ? "All" : opt }}
+                                    </option>
+                                </select>
+                            </div>
                         </div>
                     </div>
 
@@ -326,16 +420,32 @@ onBeforeUnmount(revokePreview);
                                     <th class="p-3 text-left w-16">SL No</th>
                                     <th class="p-3 text-left w-24">Image</th>
                                     <th class="p-3 text-left">Name</th>
+                                    <th class="p-3 text-left">Remarks</th>
                                     <th class="p-3 text-right w-36">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr v-if="!paginatedCategories.length">
                                     <td
-                                        colspan="4"
+                                        colspan="5"
                                         class="p-6 text-center text-slate-500"
                                     >
-                                        No categories yet.
+                                        <template v-if="searchQuery.trim()">
+                                            No categories match "<strong>{{
+                                                searchQuery
+                                            }}</strong
+                                            >".
+                                            <button
+                                                type="button"
+                                                @click="clearSearch"
+                                                class="text-blue-600 hover:underline ml-1"
+                                            >
+                                                Clear search
+                                            </button>
+                                        </template>
+                                        <template v-else
+                                            >No categories yet.</template
+                                        >
                                     </td>
                                 </tr>
                                 <tr
@@ -370,6 +480,12 @@ onBeforeUnmount(revokePreview);
                                     </td>
                                     <td class="p-3 font-medium">
                                         {{ c.category_name }}
+                                    </td>
+                                    <td
+                                        class="p-3 text-slate-600 text-xs max-w-[200px] truncate"
+                                        :title="c.remarks || ''"
+                                    >
+                                        {{ c.remarks || "—" }}
                                     </td>
                                     <td class="p-3">
                                         <div
@@ -457,13 +573,13 @@ onBeforeUnmount(revokePreview);
 
                     <!-- Pagination Footer -->
                     <div
-                        v-if="categories.length"
+                        v-if="filteredCategories.length"
                         class="px-3 py-2.5 border-t border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"
                     >
                         <div>
                             Showing <strong>{{ showingFrom }}</strong
                             >–<strong>{{ showingTo }}</strong> of
-                            <strong>{{ categories.length }}</strong>
+                            <strong>{{ filteredCategories.length }}</strong>
                         </div>
 
                         <div
@@ -505,13 +621,36 @@ onBeforeUnmount(revokePreview);
                 </div>
 
                 <div
-                    v-if="trashed.length"
                     class="bg-white rounded-xl border border-slate-200 overflow-hidden"
                 >
                     <div
-                        class="p-3 border-b border-slate-200 font-semibold text-sm"
+                        class="p-3 border-b border-slate-200 flex items-center justify-between gap-2"
                     >
-                        Trash ({{ trashed.length }})
+                        <span class="font-semibold text-sm"
+                            >Trash &amp; Restore ({{ trashed.length }})</span
+                        >
+                        <button
+                            v-if="trashed.length > 1"
+                            type="button"
+                            @click="restoreAll"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-medium"
+                        >
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                class="w-3.5 h-3.5"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                stroke-width="2"
+                            >
+                                <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    d="M3 10h10a5 5 0 010 10H9m-6-10l4-4m-4 4l4 4"
+                                />
+                            </svg>
+                            Restore All
+                        </button>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm">
@@ -522,10 +661,20 @@ onBeforeUnmount(revokePreview);
                                     <th class="p-3 text-left w-16">SL No</th>
                                     <th class="p-3 text-left w-24">Image</th>
                                     <th class="p-3 text-left">Name</th>
-                                    <th class="p-3 text-right w-36">Action</th>
+                                    <th class="p-3 text-left">Remarks</th>
+                                    <th class="p-3 text-right w-40">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
+                                <tr v-if="!trashed.length">
+                                    <td
+                                        colspan="5"
+                                        class="p-5 text-center text-slate-500 text-xs"
+                                    >
+                                        No trashed categories. Items moved to
+                                        trash can be restored here.
+                                    </td>
+                                </tr>
                                 <tr
                                     v-for="(c, index) in trashed"
                                     :key="c.id"
@@ -557,19 +706,62 @@ onBeforeUnmount(revokePreview);
                                         </div>
                                     </td>
                                     <td class="p-3">{{ c.category_name }}</td>
-                                    <td class="p-3 text-right space-x-3">
-                                        <button
-                                            @click="restore(c.id)"
-                                            class="text-emerald-700 hover:underline"
+                                    <td
+                                        class="p-3 text-slate-500 text-xs max-w-[200px] truncate"
+                                        :title="c.remarks || ''"
+                                    >
+                                        {{ c.remarks || "—" }}
+                                    </td>
+                                    <td class="p-3">
+                                        <div
+                                            class="flex items-center justify-end gap-1.5"
                                         >
-                                            Restore
-                                        </button>
-                                        <button
-                                            @click="forceDelete(c.id)"
-                                            class="text-red-600 hover:underline"
-                                        >
-                                            Delete
-                                        </button>
+                                            <button
+                                                type="button"
+                                                @click="restore(c.id)"
+                                                title="Restore category"
+                                                aria-label="Restore category"
+                                                class="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs font-medium"
+                                            >
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    class="w-3.5 h-3.5"
+                                                    fill="none"
+                                                    viewBox="0 0 24 24"
+                                                    stroke="currentColor"
+                                                    stroke-width="2"
+                                                >
+                                                    <path
+                                                        stroke-linecap="round"
+                                                        stroke-linejoin="round"
+                                                        d="M3 10h10a5 5 0 010 10H9m-6-10l4-4m-4 4l4 4"
+                                                    />
+                                                </svg>
+                                                Restore
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="forceDelete(c.id)"
+                                                title="Delete permanently"
+                                                aria-label="Delete category permanently"
+                                                class="p-1.5 rounded-md border border-red-200 text-red-600 hover:bg-red-50 hover:text-red-800"
+                                            >
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    class="w-4 h-4"
+                                                    fill="none"
+                                                    viewBox="0 0 24 24"
+                                                    stroke="currentColor"
+                                                    stroke-width="2"
+                                                >
+                                                    <path
+                                                        stroke-linecap="round"
+                                                        stroke-linejoin="round"
+                                                        d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14zM10 11v6M14 11v6"
+                                                    />
+                                                </svg>
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             </tbody>
@@ -634,6 +826,12 @@ onBeforeUnmount(revokePreview);
                         <div>
                             <span class="text-slate-500">Name:</span>
                             <strong>{{ previewCategory.category_name }}</strong>
+                        </div>
+                        <div>
+                            <span class="text-slate-500">Remarks:</span>
+                            <span class="text-slate-700 ml-1">{{
+                                previewCategory.remarks || "—"
+                            }}</span>
                         </div>
                     </div>
                 </div>
