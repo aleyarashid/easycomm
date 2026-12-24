@@ -53,9 +53,16 @@ class AdminController extends Controller
             'category_image' => ['nullable', 'image', 'max:4096'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
-        $path = $request->hasFile('category_image')
-            ? $request->file('category_image')->store('categories', 'public')
-            : null;
+
+        $path = null;
+        if ($request->hasFile('category_image')) {
+            $safe_name = str_replace(['/', '\\', '..', ' '], '-', $request->category_name);
+            $random_name = Str::lower($safe_name).'-'.random_int(10000, 99999);
+            $category_image = $request->category_image;
+            $extension = $category_image->extension();
+            $file_name = $random_name.'.'.$extension;
+            $path = $category_image->storeAs('categories', $file_name, 'public');
+        }
 
         Category::create([
             'category_name' => $data['category_name'],
@@ -79,7 +86,12 @@ class AdminController extends Controller
             if ($category->category_image) {
                 Storage::disk('public')->delete($category->category_image);
             }
-            $path = $request->file('category_image')->store('categories', 'public');
+            $safe_name = str_replace(['/', '\\', '..', ' '], '-', $request->category_name);
+            $random_name = Str::lower($safe_name).'-'.random_int(10000, 99999);
+            $category_image = $request->category_image;
+            $extension = $category_image->extension();
+            $file_name = $random_name.'.'.$extension;
+            $path = $category_image->storeAs('categories', $file_name, 'public');
         }
 
         $category->update([
@@ -105,14 +117,6 @@ class AdminController extends Controller
         return back()->with('success', 'Category restored.');
     }
 
-    public function restoreAllCategories()
-    {
-        $count = Category::onlyTrashed()->count();
-        Category::onlyTrashed()->restore();
-
-        return back()->with('success', $count ? "{$count} categories restored." : 'Trash is already empty.');
-    }
-
     public function forceDeleteCategory(int $id)
     {
         $cat = Category::onlyTrashed()->findOrFail($id);
@@ -130,6 +134,7 @@ class AdminController extends Controller
         return Inertia::render('Admin/Subcategories', [
             'categories' => Category::orderBy('category_name')->get(),
             'subcategories' => Subcategory::with('category')->latest()->get(),
+            'trashed' => Subcategory::onlyTrashed()->with('category')->latest('deleted_at')->get(),
         ]);
     }
 
@@ -138,17 +143,85 @@ class AdminController extends Controller
         $data = $request->validate([
             'category_id' => ['required', 'exists:categories,id'],
             'subcategory_name' => ['required', 'string', 'max:100'],
+            'subcategory_image' => ['nullable', 'image', 'max:4096'],
+            'remarks' => ['nullable', 'string', 'max:500'],
         ]);
-        Subcategory::create($data);
+
+        $path = null;
+        if ($request->hasFile('subcategory_image')) {
+            $safe_name = str_replace(['/', '\\', '..', ' '], '-', $request->subcategory_name);
+            $random_name = Str::lower($safe_name).'-'.random_int(10000, 99999);
+            $subcategory_image = $request->subcategory_image;
+            $extension = $subcategory_image->extension();
+            $file_name = $random_name.'.'.$extension;
+            $path = $subcategory_image->storeAs('subcategories', $file_name, 'public');
+        }
+
+        Subcategory::create([
+            'category_id' => $data['category_id'],
+            'subcategory_name' => $data['subcategory_name'],
+            'subcategory_image' => $path,
+            'remarks' => $data['remarks'] ?? null,
+        ]);
 
         return back()->with('success', 'Subcategory added.');
     }
 
-    public function deleteSubcategory(Subcategory $subcategory)
+    public function updateSubcategory(Request $request, Subcategory $subcategory)
+    {
+        $data = $request->validate([
+            'category_id' => ['required', 'exists:categories,id'],
+            'subcategory_name' => ['required', 'string', 'max:100'],
+            'subcategory_image' => ['nullable', 'image', 'max:4096'],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $path = $subcategory->subcategory_image;
+        if ($request->hasFile('subcategory_image')) {
+            if ($subcategory->subcategory_image) {
+                Storage::disk('public')->delete($subcategory->subcategory_image);
+            }
+            $safe_name = str_replace(['/', '\\', '..', ' '], '-', $request->subcategory_name);
+            $random_name = Str::lower($safe_name).'-'.random_int(10000, 99999);
+            $subcategory_image = $request->subcategory_image;
+            $extension = $subcategory_image->extension();
+            $file_name = $random_name.'.'.$extension;
+            $path = $subcategory_image->storeAs('subcategories', $file_name, 'public');
+        }
+
+        $subcategory->update([
+            'category_id' => $data['category_id'],
+            'subcategory_name' => $data['subcategory_name'],
+            'subcategory_image' => $path,
+            'remarks' => $data['remarks'] ?? null,
+        ]);
+
+        return back()->with('success', 'Subcategory updated.');
+    }
+
+    public function trashSubcategory(Subcategory $subcategory)
     {
         $subcategory->delete();
 
-        return back()->with('info', 'Subcategory deleted.');
+        return back()->with('info', 'Subcategory moved to trash.');
+    }
+
+    public function restoreSubcategory(int $id)
+    {
+        Subcategory::onlyTrashed()->findOrFail($id)->restore();
+
+        return back()->with('success', 'Subcategory restored.');
+    }
+
+    public function forceDeleteSubcategory(int $id)
+    {
+        $sub = Subcategory::onlyTrashed()->findOrFail($id);
+        if ($sub->subcategory_image) {
+            Storage::disk('public')->delete($sub->subcategory_image);
+        }
+        $sub->forceDelete();
+
+        return back()->with('info', 'Subcategory permanently deleted.');
     }
 
     // --- Products ---

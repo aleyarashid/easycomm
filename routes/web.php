@@ -54,7 +54,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::get('/subcategories', [AdminController::class, 'subcategories'])->name('subcategories');
     Route::post('/subcategories', [AdminController::class, 'storeSubcategory']);
-    Route::delete('/subcategories/{subcategory}', [AdminController::class, 'deleteSubcategory']);
+    Route::put('/subcategories/{subcategory}', [AdminController::class, 'updateSubcategory']);
+    Route::delete('/subcategories/{subcategory}', [AdminController::class, 'trashSubcategory']);
+    Route::post('/subcategories/{id}/restore', [AdminController::class, 'restoreSubcategory']);
+    Route::delete('/subcategories/{id}/force', [AdminController::class, 'forceDeleteSubcategory']);
 
     Route::get('/products', [AdminController::class, 'products'])->name('products');
     Route::post('/products', [AdminController::class, 'storeProduct']);
