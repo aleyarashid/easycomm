@@ -10,7 +10,7 @@ class CartController extends Controller
 {
     public function index(Request $request)
     {
-        $carts = Cart::with(['product', 'color', 'size'])
+        $carts = Cart::with(['product', 'color', 'size.genderGroup'])
             ->where('user_id', $request->user()->id)
             ->get();
 

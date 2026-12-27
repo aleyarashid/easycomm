@@ -4,7 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use App\Models\{Category, Subcategory, Color, Size, Product, Inventory, ItemLedger, Coupon, Country, City, Faq, User};
+use App\Models\{Category, Subcategory, GenderGroup, Color, Size, Product, Inventory, ItemLedger, Coupon, Country, City, Faq, User};
 
 class DatabaseSeeder extends Seeder
 {
@@ -47,22 +47,30 @@ class DatabaseSeeder extends Seeder
         $slate = Color::create(['color_name' => 'Steel Gray', 'color_code' => '#64748b']);
         $crimson = Color::create(['color_name' => 'Crimson', 'color_code' => '#dc143c']);
 
-        $szM = Size::create(['size_name' => 'M']);
-        $szL = Size::create(['size_name' => 'L']);
-        $szStd = Size::create(['size_name' => 'One Size']);
+        $male = GenderGroup::create(['group_name' => 'Male', 'remarks' => "Men's sizing and products"]);
+        $female = GenderGroup::create(['group_name' => 'Female', 'remarks' => "Women's sizing and products"]);
+        GenderGroup::create(['group_name' => 'Boyz', 'remarks' => "Boys' sizing and products"]);
+        GenderGroup::create(['group_name' => 'Girls', 'remarks' => "Girls' sizing and products"]);
+        $unisex = GenderGroup::create(['group_name' => 'Unisex', 'remarks' => 'Universal sizing and products']);
+
+        $szM = Size::create(['gender_group_id' => $male->id, 'size_name' => 'M', 'remarks' => "Men's standard medium fit"]);
+        $szL = Size::create(['gender_group_id' => $male->id, 'size_name' => 'L', 'remarks' => "Men's standard large fit"]);
+        Size::create(['gender_group_id' => $female->id, 'size_name' => 'M', 'remarks' => "Women's standard medium fit"]);
+        $szStd = Size::create(['gender_group_id' => $unisex->id, 'size_name' => 'One Size', 'remarks' => 'Adjustable universal sizing']);
 
         $products = [
-            [$apparel->id, $tees->id, 'Heavyweight Cotton Crew Tee', 45, 10, 'Northline', 'Soft 240gsm combed organic cotton tee.', 'heavyweight-cotton-crew-tee', 'APP-100101', [$szM, $szL]],
-            [$apparel->id, $outer->id, 'All-Weather Field Jacket', 165, 15, 'Ridgeway', 'Water-resistant breathable shell with zip pockets.', 'all-weather-field-jacket', 'APP-100102', [$szM, $szL]],
-            [$footwear->id, $sneakers->id, 'Transit Leather Low Sneaker', 120, 0, 'Kestrel', 'Minimal full-grain leather sneaker.', 'transit-leather-low-sneaker', 'FTW-200101', [$szM, $szL]],
-            [$electronics->id, $audio->id, 'Studio Wireless Headphones', 220, 20, 'Sonora', 'Active noise cancelling over-ear headphones.', 'studio-wireless-headphones', 'ELC-300101', [$szStd]],
-            [$accessories->id, $bags->id, 'Commuter Canvas Backpack', 95, 10, 'Wayfarer', '22L waxed canvas daypack with 16-inch laptop sleeve.', 'commuter-canvas-backpack', 'ACC-400101', [$szStd]],
+            [$apparel->id, $tees->id, $male->id, 'Heavyweight Cotton Crew Tee', 45, 10, 'Northline', 'Soft 240gsm combed organic cotton tee.', 'heavyweight-cotton-crew-tee', 'APP-100101', [$szM, $szL]],
+            [$apparel->id, $outer->id, $male->id, 'All-Weather Field Jacket', 165, 15, 'Ridgeway', 'Water-resistant breathable shell with zip pockets.', 'all-weather-field-jacket', 'APP-100102', [$szM, $szL]],
+            [$footwear->id, $sneakers->id, $unisex->id, 'Transit Leather Low Sneaker', 120, 0, 'Kestrel', 'Minimal full-grain leather sneaker.', 'transit-leather-low-sneaker', 'FTW-200101', [$szM, $szL]],
+            [$electronics->id, $audio->id, $unisex->id, 'Studio Wireless Headphones', 220, 20, 'Sonora', 'Active noise cancelling over-ear headphones.', 'studio-wireless-headphones', 'ELC-300101', [$szStd]],
+            [$accessories->id, $bags->id, $unisex->id, 'Commuter Canvas Backpack', 95, 10, 'Wayfarer', '22L waxed canvas daypack with 16-inch laptop sleeve.', 'commuter-canvas-backpack', 'ACC-400101', [$szStd]],
         ];
 
-        foreach ($products as [$catId, $subId, $name, $price, $disc, $brand, $short, $slug, $sku, $sizes]) {
+        foreach ($products as [$catId, $subId, $groupId, $name, $price, $disc, $brand, $short, $slug, $sku, $sizes]) {
             $p = Product::create([
                 'category_id' => $catId,
                 'subcategory_id' => $subId,
+                'gender_group_id' => $groupId,
                 'product_name' => $name,
                 'price' => $price,
                 'discount' => $disc,

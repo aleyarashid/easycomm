@@ -42,7 +42,11 @@ const addToCart = () => form.post('/cart');
         </div>
 
         <div>
-          <div class="text-xs uppercase text-slate-500">{{ product.category?.category_name }} &middot; {{ product.brand }}</div>
+          <div class="text-xs uppercase text-slate-500">
+            {{ product.category?.category_name }}
+            <span v-if="product.gender_group?.group_name"> &middot; {{ product.gender_group.group_name }}</span>
+            <span v-if="product.brand"> &middot; {{ product.brand }}</span>
+          </div>
           <h1 class="text-3xl font-bold mt-1">{{ product.product_name }}</h1>
           <div class="mt-3 flex items-center gap-3">
             <span class="text-2xl font-bold">${{ product.after_discount }}</span>
@@ -78,7 +82,7 @@ const addToCart = () => form.post('/cart');
                   @click="form.size_id = s.id"
                   :class="['px-3 py-1.5 rounded border text-sm', form.size_id === s.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200']"
                 >
-                  {{ s.size_name }} ({{ s.qty }})
+                  {{ s.gender_group?.group_name ? `${s.gender_group.group_name} · ${s.size_name}` : s.size_name }} ({{ s.qty }})
                 </button>
               </div>
             </div>

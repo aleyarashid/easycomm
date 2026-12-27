@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Color;
 use App\Models\Coupon;
 use App\Models\Faq;
+use App\Models\GenderGroup;
 use App\Models\Inventory;
 use App\Models\ItemLedger;
 use App\Models\Order;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class AdminController extends Controller
@@ -32,7 +34,7 @@ class AdminController extends Controller
                 'revenue' => (int) Order::sum('total'),
             ],
             'recentOrders' => Order::with('billing')->latest()->take(5)->get(),
-            'ledgers' => ItemLedger::with(['product:id,product_name', 'color:id,color_name', 'size:id,size_name'])
+            'ledgers' => ItemLedger::with(['product:id,product_name', 'color:id,color_name', 'size:id,gender_group_id,size_name', 'size.genderGroup:id,group_name'])
                 ->latest()->take(25)->get(),
         ]);
     }
@@ -49,9 +51,8 @@ class AdminController extends Controller
     public function storeCategory(Request $request)
     {
         $data = $request->validate([
-            'category_name' => ['required', 'string', 'max:100'],
+            'category_name' => ['required', 'string', 'max:100', Rule::unique('categories', 'category_name')],
             'category_image' => ['nullable', 'image', 'max:4096'],
-            'remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
         $path = null;
@@ -64,11 +65,7 @@ class AdminController extends Controller
             $path = $category_image->storeAs('categories', $file_name, 'public');
         }
 
-        Category::create([
-            'category_name' => $data['category_name'],
-            'category_image' => $path,
-            'remarks' => $data['remarks'] ?? null,
-        ]);
+        Category::create(['category_name' => $data['category_name'], 'category_image' => $path]);
 
         return back()->with('success', 'Category added.');
     }
@@ -76,9 +73,8 @@ class AdminController extends Controller
     public function updateCategory(Request $request, Category $category)
     {
         $data = $request->validate([
-            'category_name' => ['required', 'string', 'max:100'],
+            'category_name' => ['required', 'string', 'max:100', Rule::unique('categories', 'category_name')->ignore($category->id)],
             'category_image' => ['nullable', 'image', 'max:4096'],
-            'remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
         $path = $category->category_image;
@@ -97,7 +93,6 @@ class AdminController extends Controller
         $category->update([
             'category_name' => $data['category_name'],
             'category_image' => $path,
-            'remarks' => $data['remarks'] ?? null,
         ]);
 
         return back()->with('success', 'Category updated.');
@@ -142,7 +137,7 @@ class AdminController extends Controller
     {
         $data = $request->validate([
             'category_id' => ['required', 'exists:categories,id'],
-            'subcategory_name' => ['required', 'string', 'max:100'],
+            'subcategory_name' => ['required', 'string', 'max:100', Rule::unique('subcategories', 'subcategory_name')],
             'subcategory_image' => ['nullable', 'image', 'max:4096'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
@@ -171,7 +166,7 @@ class AdminController extends Controller
     {
         $data = $request->validate([
             'category_id' => ['required', 'exists:categories,id'],
-            'subcategory_name' => ['required', 'string', 'max:100'],
+            'subcategory_name' => ['required', 'string', 'max:100', Rule::unique('subcategories', 'subcategory_name')->ignore($subcategory->id)],
             'subcategory_image' => ['nullable', 'image', 'max:4096'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
@@ -227,7 +222,7 @@ class AdminController extends Controller
     // --- Products ---
     public function products()
     {
-        $products = Product::with(['category', 'subcategory'])
+        $products = Product::with(['category', 'subcategory', 'genderGroup'])
             ->withSum('inventories as stock', 'quantity')
             ->latest()
             ->get();
@@ -236,6 +231,7 @@ class AdminController extends Controller
             'products' => $products,
             'categories' => Category::orderBy('category_name')->get(),
             'subcategories' => Subcategory::all(),
+            'genderGroups' => GenderGroup::orderBy('group_name')->get(),
         ]);
     }
 
@@ -245,6 +241,7 @@ class AdminController extends Controller
             'product_name' => ['required', 'string', 'max:160'],
             'category_id' => ['required', 'exists:categories,id'],
             'subcategory_id' => ['nullable', 'exists:subcategories,id'],
+            'gender_group_id' => ['nullable', 'exists:gender_groups,id'],
             'price' => ['required', 'integer', 'min:0'],
             'discount' => ['nullable', 'integer', 'min:0', 'max:100'],
             'brand' => ['nullable', 'string', 'max:80'],
@@ -282,19 +279,86 @@ class AdminController extends Controller
         return back()->with('info', 'Product deleted.');
     }
 
+    // --- Gender Groups ---
+    public function genderGroups()
+    {
+        return Inertia::render('Admin/GenderGroups', [
+            'genderGroups' => GenderGroup::orderBy('group_name')->get(),
+            'trashed' => GenderGroup::onlyTrashed()->latest('deleted_at')->get(),
+        ]);
+    }
+
+    public function storeGenderGroup(Request $request)
+    {
+        $data = $request->validate([
+            'group_name' => ['required', 'string', 'max:60', Rule::unique('gender_groups', 'group_name')],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        GenderGroup::create([
+            'group_name' => trim($data['group_name']),
+            'remarks' => $data['remarks'] ?? null,
+        ]);
+
+        return back()->with('success', 'Gender group added.');
+    }
+
+    public function updateGenderGroup(Request $request, GenderGroup $genderGroup)
+    {
+        $data = $request->validate([
+            'group_name' => ['required', 'string', 'max:60', Rule::unique('gender_groups', 'group_name')->ignore($genderGroup->id)],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $genderGroup->update([
+            'group_name' => trim($data['group_name']),
+            'remarks' => $data['remarks'] ?? null,
+        ]);
+
+        return back()->with('success', 'Gender group updated.');
+    }
+
+    public function trashGenderGroup(GenderGroup $genderGroup)
+    {
+        $genderGroup->delete();
+
+        return back()->with('info', 'Gender group moved to trash.');
+    }
+
+    public function restoreGenderGroup(int $id)
+    {
+        GenderGroup::onlyTrashed()->findOrFail($id)->restore();
+
+        return back()->with('success', 'Gender group restored.');
+    }
+
+    public function forceDeleteGenderGroup(int $id)
+    {
+        $group = GenderGroup::onlyTrashed()->findOrFail($id);
+        if ($group->sizes()->withTrashed()->exists()) {
+            return back()->with('error', 'Cannot permanently delete this group while sizes are assigned to it.');
+        }
+        $group->forceDelete();
+
+        return back()->with('info', 'Gender group permanently deleted.');
+    }
+
     // --- Variations & Inventory ---
     public function variations()
     {
         return Inertia::render('Admin/Variations', [
-            'colors' => Color::all(),
-            'sizes' => Size::all(),
+            'colors' => Color::latest()->get(),
+            'trashedColors' => Color::onlyTrashed()->latest('deleted_at')->get(),
+            'sizes' => Size::with('genderGroup')->latest()->get(),
+            'trashedSizes' => Size::onlyTrashed()->with('genderGroup')->latest('deleted_at')->get(),
+            'genderGroups' => GenderGroup::orderBy('group_name')->get(),
         ]);
     }
 
     public function storeColor(Request $request)
     {
         $data = $request->validate([
-            'color_name' => ['required', 'string', 'max:60'],
+            'color_name' => ['required', 'string', 'max:60', Rule::unique('colors', 'color_name')],
             'color_code' => ['required', 'regex:/^#[0-9a-fA-F]{3,8}$/'],
         ]);
         Color::create($data);
@@ -302,35 +366,120 @@ class AdminController extends Controller
         return back()->with('success', 'Color added.');
     }
 
-    public function deleteColor(Color $color)
+    public function updateColor(Request $request, Color $color)
+    {
+        $data = $request->validate([
+            'color_name' => ['required', 'string', 'max:60', Rule::unique('colors', 'color_name')->ignore($color->id)],
+            'color_code' => ['required', 'regex:/^#[0-9a-fA-F]{3,8}$/'],
+        ]);
+        $color->update($data);
+
+        return back()->with('success', 'Color updated.');
+    }
+
+    public function trashColor(Color $color)
     {
         $color->delete();
 
-        return back();
+        return back()->with('info', 'Color moved to trash.');
+    }
+
+    public function restoreColor(int $id)
+    {
+        Color::onlyTrashed()->findOrFail($id)->restore();
+
+        return back()->with('success', 'Color restored.');
+    }
+
+    public function forceDeleteColor(int $id)
+    {
+        Color::onlyTrashed()->findOrFail($id)->forceDelete();
+
+        return back()->with('info', 'Color permanently deleted.');
     }
 
     public function storeSize(Request $request)
     {
-        $data = $request->validate(['size_name' => ['required', 'string', 'max:40']]);
-        Size::create($data);
+        $groupId = (int) $request->input('gender_group_id');
+        $data = $request->validate([
+            'gender_group_id' => ['required', 'exists:gender_groups,id'],
+            'size_name' => [
+                'required',
+                'string',
+                'max:40',
+                Rule::unique('sizes', 'size_name')->where(
+                    fn ($query) => $query->where('gender_group_id', $groupId)
+                ),
+            ],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ], [
+            'size_name.unique' => 'This size already exists in the selected group.',
+        ]);
+        Size::create([
+            'gender_group_id' => (int) $data['gender_group_id'],
+            'size_name' => trim($data['size_name']),
+            'remarks' => $data['remarks'] ?? null,
+        ]);
 
         return back()->with('success', 'Size added.');
     }
 
-    public function deleteSize(Size $size)
+    public function updateSize(Request $request, Size $size)
+    {
+        $groupId = (int) $request->input('gender_group_id');
+        $data = $request->validate([
+            'gender_group_id' => ['required', 'exists:gender_groups,id'],
+            'size_name' => [
+                'required',
+                'string',
+                'max:40',
+                Rule::unique('sizes', 'size_name')
+                    ->where(fn ($query) => $query->where('gender_group_id', $groupId))
+                    ->ignore($size->id),
+            ],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ], [
+            'size_name.unique' => 'This size already exists in the selected group.',
+        ]);
+        $size->update([
+            'gender_group_id' => (int) $data['gender_group_id'],
+            'size_name' => trim($data['size_name']),
+            'remarks' => $data['remarks'] ?? null,
+        ]);
+
+        return back()->with('success', 'Size updated.');
+    }
+
+    public function trashSize(Size $size)
     {
         $size->delete();
 
-        return back();
+        return back()->with('info', 'Size moved to trash.');
+    }
+
+    public function restoreSize(int $id)
+    {
+        Size::onlyTrashed()->findOrFail($id)->restore();
+
+        return back()->with('success', 'Size restored.');
+    }
+
+    public function forceDeleteSize(int $id)
+    {
+        Size::onlyTrashed()->findOrFail($id)->forceDelete();
+
+        return back()->with('info', 'Size permanently deleted.');
     }
 
     public function inventory(Product $product)
     {
+        $product->load('genderGroup');
+
         return Inertia::render('Admin/Inventory', [
             'product' => $product,
-            'inventories' => Inventory::with(['color', 'size'])->where('product_id', $product->id)->get(),
+            'inventories' => Inventory::with(['color', 'size.genderGroup'])->where('product_id', $product->id)->get(),
             'colors' => Color::all(),
-            'sizes' => Size::all(),
+            'sizes' => Size::with('genderGroup')->get(),
         ]);
     }
 

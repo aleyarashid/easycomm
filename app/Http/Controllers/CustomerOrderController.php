@@ -10,7 +10,7 @@ class CustomerOrderController extends Controller
 {
     public function index(Request $request)
     {
-        $orders = Order::with(['items.product', 'items.color', 'items.size'])
+        $orders = Order::with(['items.product', 'items.color', 'items.size.genderGroup'])
             ->where('user_id', $request->user()->id)
             ->latest()
             ->get();
@@ -27,7 +27,7 @@ class CustomerOrderController extends Controller
     public function invoice(Request $request, Order $order)
     {
         abort_unless($order->user_id === $request->user()->id || $request->user()->is_admin, 403);
-        $order->load(['billing.country', 'billing.city', 'items.product', 'items.color', 'items.size']);
+        $order->load(['billing.country', 'billing.city', 'items.product', 'items.color', 'items.size.genderGroup']);
         return Inertia::render('Orders/Invoice', ['order' => $order]);
     }
 

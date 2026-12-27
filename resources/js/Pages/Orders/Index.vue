@@ -36,7 +36,7 @@ const submitReview = (itemId) => {
           <div v-for="item in order.items" :key="item.id" class="p-4 flex flex-col md:flex-row justify-between gap-3 text-sm">
             <div>
               <div class="font-medium">{{ item.product?.product_name }} &times; {{ item.quantity }}</div>
-              <div class="text-slate-500">${{ item.price }} &middot; {{ item.color?.color_name }} / {{ item.size?.size_name }}</div>
+              <div class="text-slate-500">${{ item.price }} &middot; {{ item.color?.color_name }} / {{ item.size?.gender_group?.group_name ? `${item.size.gender_group.group_name} ${item.size.size_name}` : item.size?.size_name }}</div>
             </div>
             <div v-if="item.review" class="text-emerald-700 text-xs">Reviewed ({{ '★'.repeat(item.star || 5) }})</div>
             <form v-else @submit.prevent="submitReview(item.id)" class="flex gap-2">

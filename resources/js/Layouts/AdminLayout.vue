@@ -11,6 +11,7 @@ const links = [
   ['Products', '/admin/products'],
   ['Categories', '/admin/categories'],
   ['Subcategories', '/admin/subcategories'],
+  ['Gender Groups', '/admin/gender-groups'],
   ['Colors & Sizes', '/admin/variations'],
   ['Coupons', '/admin/coupons'],
   ['FAQs', '/admin/faqs'],

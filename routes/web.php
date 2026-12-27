@@ -48,7 +48,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/categories', [AdminController::class, 'storeCategory']);
     Route::put('/categories/{category}', [AdminController::class, 'updateCategory']);
     Route::delete('/categories/{category}', [AdminController::class, 'trashCategory']);
-    Route::post('/categories/restore-all', [AdminController::class, 'restoreAllCategories']);
     Route::post('/categories/{id}/restore', [AdminController::class, 'restoreCategory']);
     Route::delete('/categories/{id}/force', [AdminController::class, 'forceDeleteCategory']);
 
@@ -65,11 +64,24 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/products/{product}/inventory', [AdminController::class, 'inventory'])->name('products.inventory');
     Route::post('/products/{product}/inventory', [AdminController::class, 'storeInventory']);
 
+    Route::get('/gender-groups', [AdminController::class, 'genderGroups'])->name('gender-groups');
+    Route::post('/gender-groups', [AdminController::class, 'storeGenderGroup']);
+    Route::put('/gender-groups/{genderGroup}', [AdminController::class, 'updateGenderGroup']);
+    Route::delete('/gender-groups/{genderGroup}', [AdminController::class, 'trashGenderGroup']);
+    Route::post('/gender-groups/{id}/restore', [AdminController::class, 'restoreGenderGroup']);
+    Route::delete('/gender-groups/{id}/force', [AdminController::class, 'forceDeleteGenderGroup']);
+
     Route::get('/variations', [AdminController::class, 'variations'])->name('variations');
     Route::post('/colors', [AdminController::class, 'storeColor']);
-    Route::delete('/colors/{color}', [AdminController::class, 'deleteColor']);
+    Route::put('/colors/{color}', [AdminController::class, 'updateColor']);
+    Route::delete('/colors/{color}', [AdminController::class, 'trashColor']);
+    Route::post('/colors/{id}/restore', [AdminController::class, 'restoreColor']);
+    Route::delete('/colors/{id}/force', [AdminController::class, 'forceDeleteColor']);
     Route::post('/sizes', [AdminController::class, 'storeSize']);
-    Route::delete('/sizes/{size}', [AdminController::class, 'deleteSize']);
+    Route::put('/sizes/{size}', [AdminController::class, 'updateSize']);
+    Route::delete('/sizes/{size}', [AdminController::class, 'trashSize']);
+    Route::post('/sizes/{id}/restore', [AdminController::class, 'restoreSize']);
+    Route::delete('/sizes/{id}/force', [AdminController::class, 'forceDeleteSize']);
 
     Route::get('/coupons', [AdminController::class, 'coupons'])->name('coupons');
     Route::post('/coupons', [AdminController::class, 'storeCoupon']);

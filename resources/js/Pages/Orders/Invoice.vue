@@ -37,7 +37,7 @@ const print = () => window.print();
       <tbody>
         <tr v-for="item in order.items" :key="item.id">
           <td class="border p-2">{{ item.product?.product_name }}</td>
-          <td class="border p-2">{{ item.color?.color_name }} / {{ item.size?.size_name }}</td>
+          <td class="border p-2">{{ item.color?.color_name }} / {{ item.size?.gender_group?.group_name ? `${item.size.gender_group.group_name} ${item.size.size_name}` : item.size?.size_name }}</td>
           <td class="border p-2 text-right">${{ item.price }}</td>
           <td class="border p-2 text-right">{{ item.quantity }}</td>
           <td class="border p-2 text-right">${{ item.price * item.quantity }}</td>

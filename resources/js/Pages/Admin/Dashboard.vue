@@ -36,7 +36,7 @@ defineProps({ stats: Object, recentOrders: Array, ledgers: Array });
           <tbody>
             <tr v-for="l in ledgers" :key="l.id" class="border-b last:border-b-0">
               <td class="p-3">{{ l.product?.product_name }}</td>
-              <td class="p-3 text-slate-500">{{ l.color?.color_name }} / {{ l.size?.size_name }}</td>
+              <td class="p-3 text-slate-500">{{ l.color?.color_name }} / {{ l.size?.gender_group?.group_name ? `${l.size.gender_group.group_name} ${l.size.size_name}` : l.size?.size_name }}</td>
               <td class="p-3 text-emerald-700 font-semibold">{{ l.quantity_stockin || '-' }}</td>
               <td class="p-3 text-red-600 font-semibold">{{ l.quantity_stockout || '-' }}</td>
             </tr>

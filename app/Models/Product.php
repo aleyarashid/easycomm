@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Product extends Model
 {
     protected $fillable = [
-        'category_id', 'subcategory_id', 'product_name', 'price', 'discount',
+        'category_id', 'subcategory_id', 'gender_group_id', 'product_name', 'price', 'discount',
         'after_discount', 'brand', 'short_desp', 'long_desp', 'additional_info',
         'preview', 'slug', 'sku',
     ];
@@ -22,6 +22,11 @@ class Product extends Model
     public function subcategory(): BelongsTo
     {
         return $this->belongsTo(Subcategory::class);
+    }
+
+    public function genderGroup(): BelongsTo
+    {
+        return $this->belongsTo(GenderGroup::class, 'gender_group_id')->withTrashed();
     }
 
     public function thumbnails(): HasMany
