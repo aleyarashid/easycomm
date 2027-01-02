@@ -36,7 +36,7 @@ const remove = (cart) => router.delete(`/cart/${cart.id}`);
             <tbody>
               <tr v-for="item in carts" :key="item.id" class="border-b last:border-b-0">
                 <td class="p-3 font-medium">{{ item.product.product_name }}</td>
-                <td class="p-3 text-slate-500">{{ item.color?.color_name }} / {{ item.size?.size_name }}</td>
+                <td class="p-3 text-slate-500">{{ item.color?.color_name }} / {{ item.size?.gender_group?.group_name ? `${item.size.gender_group.group_name} ${item.size.size_name}` : item.size?.size_name }}</td>
                 <td class="p-3">
                   <input :value="item.quantity" @change="(e) => updateQty(item, e.target.value)" type="number" min="1" class="w-16 border rounded px-2 py-1" />
                 </td>

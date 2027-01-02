@@ -9,7 +9,11 @@ class OrderProduct extends Model
 {
     protected $fillable = [
         'order_id', 'user_id', 'product_id', 'color_id', 'size_id',
-        'price', 'quantity', 'review', 'star',
+        'price', 'quantity', 'review', 'star', 'is_approved', 'admin_reply',
+    ];
+
+    protected $casts = [
+        'is_approved' => 'boolean',
     ];
 
     public function product(): BelongsTo { return $this->belongsTo(Product::class); }

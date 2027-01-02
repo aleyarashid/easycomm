@@ -5,6 +5,7 @@ import { usePage, router } from '@inertiajs/vue3';
 const page = usePage();
 const user = computed(() => page.props.auth?.user);
 const cartCount = computed(() => page.props.cartCount ?? 0);
+const wishlistCount = computed(() => page.props.wishlistCount ?? 0);
 const categories = computed(() => page.props.navCategories ?? []);
 const flash = computed(() => page.props.flash ?? {});
 
@@ -28,11 +29,16 @@ const logout = () => router.post('/logout');
             >
               {{ cat.category_name }}
             </Link>
+            <Link href="/about" class="hover:text-white">About Us</Link>
             <Link href="/faq" class="hover:text-white">FAQ</Link>
           </nav>
         </div>
 
         <div class="flex items-center gap-3 text-sm">
+          <Link href="/wishlist" class="px-3 py-1.5 rounded border border-slate-700 hover:bg-slate-800 inline-flex items-center gap-1">
+            Wishlist
+            <span v-if="wishlistCount > 0" class="bg-rose-600 text-white text-xs px-1.5 py-0.5 rounded-full">{{ wishlistCount }}</span>
+          </Link>
           <Link href="/cart" class="px-3 py-1.5 rounded border border-slate-700 hover:bg-slate-800">
             Cart <span v-if="cartCount > 0" class="ml-1 bg-blue-600 text-white text-xs px-1.5 py-0.5 rounded-full">{{ cartCount }}</span>
           </Link>
@@ -61,6 +67,8 @@ const logout = () => router.post('/logout');
         <span><strong class="text-white">EasyCommerce</strong> &copy; {{ new Date().getFullYear() }}</span>
         <div class="flex gap-4">
           <Link href="/shop" class="hover:text-white">Shop</Link>
+          <Link href="/about" class="hover:text-white">About Us</Link>
+          <Link href="/wishlist" class="hover:text-white">Wishlist</Link>
           <Link href="/faq" class="hover:text-white">FAQ</Link>
           <Link href="/admin" class="hover:text-white">Admin</Link>
         </div>
