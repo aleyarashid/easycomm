@@ -1,2 +1,2 @@
-*
+# Public storage files are tracked so uploaded images are available after Git pull.
 !.gitignore
